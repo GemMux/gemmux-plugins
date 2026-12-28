@@ -1,13 +1,13 @@
 {
   "id": "dlp-mask",
   "name": "DLP PII Masker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Redacts email addresses, API keys, and sensitive credential patterns from outgoing LLM prompts before forwarding to Google AI Studio or Vertex AI.",
   "author": "GemMux",
   "license": "MIT",
-  "min_core": "1.0.0",
+  "min_core": "0.4.0",
   "hooks": ["OnBeforeRequest"],
   "allow_http": false,
   "allowed_hosts": [],
-  "homepage": "https://gemmux.ellery.me/governance/plugins"
+  "homepage": "https://gemmux.ellery.me/management/webui-and-plugins"
 }

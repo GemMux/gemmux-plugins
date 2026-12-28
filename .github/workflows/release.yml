@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
@@ -29,3 +31,17 @@ jobs:
             dist/*.wasm
             dist/SHA256SUMS.txt
             index.json
+      - name: Sync runner-built index.json to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          cp index.json /tmp/release-index.json
+          git checkout -- .
+          mv /tmp/release-index.json index.json
+          if ! git diff --quiet index.json; then
+            git add index.json
+            git commit -m "chore(registry): sync index.json SHA-256 for ${{ github.ref_name }}"
+            git push origin HEAD:main
+          fi

@@ -1,13 +1,13 @@
 {
   "id": "billing-webhook",
   "name": "Billing Settlement Webhook",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Streams settled USD billing events to an allowlisted external webhook endpoint via GemMux's sandboxed env.gemmux_http_call host import.",
   "author": "GemMux",
   "license": "MIT",
-  "min_core": "1.0.0",
+  "min_core": "0.4.0",
   "hooks": ["OnBillingSettled"],
   "allow_http": true,
   "allowed_hosts": ["hooks.example.com"],
-  "homepage": "https://gemmux.ellery.me/governance/plugins"
+  "homepage": "https://gemmux.ellery.me/management/webui-and-plugins"
 }

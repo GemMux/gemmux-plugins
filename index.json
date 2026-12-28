@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-28T00:11:39Z",
+  "generated_at": "2026-12-28T04:35:57Z",
   "plugins": [
     {
       "id": "billing-webhook",
       "name": "Billing Settlement Webhook",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Streams settled USD billing events to an allowlisted external webhook endpoint via GemMux's sandboxed env.gemmux_http_call host import.",
       "author": "GemMux",
       "license": "MIT",
-      "min_core": "1.0.0",
+      "min_core": "0.4.0",
       "hooks": [
         "OnBillingSettled"
       ],
@@ -17,48 +17,48 @@
       "allowed_hosts": [
         "hooks.example.com"
       ],
-      "homepage": "https://gemmux.ellery.me/governance/plugins",
-      "sha256": "e8642e19547590af87e2281afeaa41d1f748a2b471e42d61b7bff89b4c023b26",
-      "size_bytes": 4378959,
-      "wasm_url": "https://github.com/GemMux/gemmux-plugins/releases/download/v1.0.0/billing-webhook.wasm",
+      "homepage": "https://gemmux.ellery.me/management/webui-and-plugins",
+      "sha256": "6ac192610dd153c29ee461f6920c491afae35e36a22ea664b0109e5e48922c31",
+      "size_bytes": 4379063,
+      "wasm_url": "https://github.com/GemMux/gemmux-plugins/releases/download/v1.0.1/billing-webhook.wasm",
       "repository": "https://github.com/GemMux/gemmux-plugins/tree/main/plugins/billing-webhook"
     },
     {
       "id": "dlp-mask",
       "name": "DLP PII Masker",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Redacts email addresses, API keys, and sensitive credential patterns from outgoing LLM prompts before forwarding to Google AI Studio or Vertex AI.",
       "author": "GemMux",
       "license": "MIT",
-      "min_core": "1.0.0",
+      "min_core": "0.4.0",
       "hooks": [
         "OnBeforeRequest"
       ],
       "allow_http": false,
       "allowed_hosts": [],
-      "homepage": "https://gemmux.ellery.me/governance/plugins",
-      "sha256": "e093a56f5349b8814f87e2885c44a3f044664dcc71cec4b054f616940df11bff",
-      "size_bytes": 4923129,
-      "wasm_url": "https://github.com/GemMux/gemmux-plugins/releases/download/v1.0.0/dlp-mask.wasm",
+      "homepage": "https://gemmux.ellery.me/management/webui-and-plugins",
+      "sha256": "a0899041e96c799c1c44d5bed2a483691f4bcd9d2804f64b95e019364e2a74d6",
+      "size_bytes": 4923346,
+      "wasm_url": "https://github.com/GemMux/gemmux-plugins/releases/download/v1.0.1/dlp-mask.wasm",
       "repository": "https://github.com/GemMux/gemmux-plugins/tree/main/plugins/dlp-mask"
     },
     {
       "id": "hotwords",
       "name": "Domain Hotwords Injector",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Injects domain-specific glossary hints and terminology guidance into outgoing requests before model inference.",
       "author": "GemMux",
       "license": "MIT",
-      "min_core": "1.0.0",
+      "min_core": "0.4.0",
       "hooks": [
         "OnBeforeRequest"
       ],
       "allow_http": false,
       "allowed_hosts": [],
-      "homepage": "https://gemmux.ellery.me/governance/plugins",
-      "sha256": "6952eb3603fa92e8ea8bc03687a3a9055ce81aa9bb2cd4f43cdbc38d81e5d539",
-      "size_bytes": 4418684,
-      "wasm_url": "https://github.com/GemMux/gemmux-plugins/releases/download/v1.0.0/hotwords.wasm",
+      "homepage": "https://gemmux.ellery.me/management/webui-and-plugins",
+      "sha256": "ba2601aabb746c69a97c048145bfa8222700798eda308b292405e6d1c2cb3b0d",
+      "size_bytes": 4418800,
+      "wasm_url": "https://github.com/GemMux/gemmux-plugins/releases/download/v1.0.1/hotwords.wasm",
       "repository": "https://github.com/GemMux/gemmux-plugins/tree/main/plugins/hotwords"
     }
   ]
