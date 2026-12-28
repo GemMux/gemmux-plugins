@@ -1,0 +1,13 @@
+{
+  "id": "hotwords",
+  "name": "Domain Hotwords Injector",
+  "version": "1.0.0",
+  "description": "Injects domain-specific glossary hints and terminology guidance into outgoing requests before model inference.",
+  "author": "GemMux",
+  "license": "MIT",
+  "min_core": "1.0.0",
+  "hooks": ["OnBeforeRequest"],
+  "allow_http": false,
+  "allowed_hosts": [],
+  "homepage": "https://gemmux.ellery.me/governance/plugins"
+}
