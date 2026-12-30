@@ -1,25 +1,81 @@
-name: CI & Plugin Build Check
+name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - develop
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
+    name: WASI Plugin Build & Registry Check
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
         with:
-          go-version: "1.24"
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify zero external dependencies
+        run: |
+          if grep -q "^require " go.mod; then
+            echo "gemmux-plugins must maintain zero external dependencies"
+            exit 1
+          fi
       - name: Compile all WASI WASM plugins
+        env:
+          GOTOOLCHAIN: local
         run: |
           chmod +x scripts/build-index.sh
-          ./scripts/build-index.sh
-      - name: Validate index.json schema
+          ./scripts/build-index.sh --output /tmp/index.generated.json
+      - name: Validate index.json schema and release parity
+        shell: bash
         run: |
-          python3 -c "import json; d=json.load(open('index.json')); assert d['schema_version']==1 and len(d['plugins'])>=3; assert all(p.get('id') and len(p.get('sha256',''))==64 and p.get('wasm_url') for p in d['plugins'])"
+          set -euo pipefail
+          VER="$(tr -d '[:space:]' < VERSION)"
+          TAG="v${VER}"
+          IS_UNRELEASED="false"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            IS_UNRELEASED="true"
+          fi
+          python3 - "${TAG}" "${IS_UNRELEASED}" <<'PY'
+          import json, sys
+
+          tag = sys.argv[1]
+          is_unreleased = sys.argv[2] == "true"
+
+          committed = json.load(open("index.json", encoding="utf-8"))
+          generated = json.load(open("/tmp/index.generated.json", encoding="utf-8"))
+
+          assert committed.get("schema_version") == 1, "index.json schema_version must be 1"
+          c_plugins = {p["id"]: p for p in committed.get("plugins", [])}
+          g_plugins = {p["id"]: p for p in generated.get("plugins", [])}
+
+          assert len(g_plugins) >= 3, f"expected >= 3 plugins, got {len(g_plugins)}"
+          assert set(c_plugins.keys()) == set(g_plugins.keys()), (
+              f"index.json plugin IDs {sorted(c_plugins)} != built plugins {sorted(g_plugins)}"
+          )
+
+          for pid, cp in c_plugins.items():
+              gp = g_plugins[pid]
+              assert len(cp.get("sha256", "")) == 64, f"{pid}: invalid sha256 length"
+              assert cp.get("wasm_url") == gp.get("wasm_url"), (
+                  f"{pid}: wasm_url {cp.get('wasm_url')} != expected {gp.get('wasm_url')} for {tag}"
+              )
+              if is_unreleased:
+                  assert cp.get("sha256") == gp.get("sha256") and cp.get("size_bytes") == gp.get("size_bytes"), (
+                      f"{pid}: committed index.json checksum/size does not match reproducible build for unreleased {tag}. "
+                      "Run ./scripts/build-index.sh and commit index.json before releasing."
+                  )
+          print(f"Verified {len(c_plugins)} plugins for {tag} (strict checksum parity={is_unreleased}).")
+          PY

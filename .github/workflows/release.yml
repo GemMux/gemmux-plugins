@@ -1,47 +1,147 @@
-name: Release WASM Plugins
+name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Create Git tag and GitHub Release (leave false for dry-run verification)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  release:
+  prepare:
+    name: Detect Release Version
     runs-on: ubuntu-24.04
+    outputs:
+      should_publish: ${{ steps.detect.outputs.should_publish }}
+      version: ${{ steps.detect.outputs.version }}
+      tag: ${{ steps.detect.outputs.tag }}
+      needs_tag_push: ${{ steps.detect.outputs.needs_tag_push }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.24"
-      - name: Build release WASM binaries and checksums
+
+      - name: Resolve planned version and tag state
+        id: detect
         env:
-          RELEASE_VERSION: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_PUBLISH: ${{ inputs.publish == true && 'true' || 'false' }}
+        shell: bash
         run: |
-          chmod +x scripts/build-index.sh
-          ./scripts/build-index.sh
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+          set -euo pipefail
+
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semantic version '${VERSION}' in VERSION"
+            exit 1
+          fi
+          TAG="v${VERSION}"
+
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+              echo "Tag ${TAG} already exists on origin; skipping release."
+              SHOULD_PUBLISH="false"
+              NEEDS_TAG_PUSH="false"
+            else
+              echo "Detected new version ${VERSION} on main; preparing release ${TAG}."
+              SHOULD_PUBLISH="true"
+              NEEDS_TAG_PUSH="true"
+            fi
+          else
+            if [[ "${DISPATCH_PUBLISH}" == "true" ]]; then
+              if gh release view "${TAG}" >/dev/null 2>&1; then
+                echo "::error::GitHub Release ${TAG} already exists; bump VERSION first."
+                exit 1
+              fi
+              SHOULD_PUBLISH="true"
+              if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+                NEEDS_TAG_PUSH="false"
+              else
+                NEEDS_TAG_PUSH="true"
+              fi
+            else
+              SHOULD_PUBLISH="false"
+              NEEDS_TAG_PUSH="false"
+            fi
+          fi
+
+          {
+            echo "version=${VERSION}"
+            echo "tag=${TAG}"
+            echo "should_publish=${SHOULD_PUBLISH}"
+            echo "needs_tag_push=${NEEDS_TAG_PUSH}"
+          } >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Build, Verify & Publish WASM Plugins
+    needs: prepare
+    if: needs.prepare.outputs.should_publish == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build deterministic WASI binaries and verify index.json parity
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.tag }}
+          GOTOOLCHAIN: local
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/build-index.sh
+          ./scripts/build-index.sh --output /tmp/index.generated.json
+          python3 - <<'PY'
+          import json
+          c = {p["id"]: p for p in json.load(open("index.json", encoding="utf-8"))["plugins"]}
+          g = {p["id"]: p for p in json.load(open("/tmp/index.generated.json", encoding="utf-8"))["plugins"]}
+          assert c.keys() == g.keys(), f"plugin set mismatch: {c.keys()} vs {g.keys()}"
+          for pid in c:
+              for key in ("sha256", "size_bytes", "wasm_url"):
+                  assert c[pid].get(key) == g[pid].get(key), (
+                      f"{pid}.{key} mismatch: committed={c[pid].get(key)} vs built={g[pid].get(key)}"
+                  )
+          print("All release .wasm assets match committed index.json bit-for-bit.")
+          PY
+      - name: Create and push annotated release tag
+        if: needs.prepare.outputs.needs_tag_push == 'true'
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            git tag -a "${TAG}" "${COMMIT_SHA}" -m "gemmux-plugins ${TAG}"
+            git push origin "refs/tags/${TAG}"
+          fi
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: gemmux-plugins ${{ needs.prepare.outputs.tag }}
+          generate_release_notes: true
+          prerelease: ${{ contains(needs.prepare.outputs.tag, '-') }}
           files: |
             dist/*.wasm
             dist/SHA256SUMS.txt
             index.json
-      - name: Sync runner-built index.json to main
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git checkout -B main origin/main
-          cp index.json /tmp/release-index.json
-          git checkout -- .
-          mv /tmp/release-index.json index.json
-          if ! git diff --quiet index.json; then
-            git add index.json
-            git commit -m "chore(registry): sync index.json SHA-256 for ${{ github.ref_name }}"
-            git push origin HEAD:main
-          fi
